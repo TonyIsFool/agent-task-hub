@@ -20,6 +20,7 @@ import {
   utf8Decode,
   utf8Length,
   verdictLabel,
+  mergeUsage,
 } from '../hooks/parse'
 
 /** Sample non-English text (a chat name, a plan step, a word), written as escapes. */
@@ -254,6 +255,8 @@ const statusLines: string[] = []
 /** When set, listing the live sessions fails, as a busy disk might. */
 let isSessionListFailing = false
 let sessionLists = 0
+/** When set, the store is this plain map (a test seeds it and reads what was written). */
+let plainStore: Map<string, unknown> | undefined
 
 /** Stands in for the engine: a fake config folder, clock and session. */
 async function world($: any, on: any, tokens: number, at = '2026-11-25T08:05:00.000Z', env: Record<string, string> = {}) {
@@ -268,7 +271,14 @@ async function world($: any, on: any, tokens: number, at = '2026-11-25T08:05:00.
   const clock = mock.clock(on)
   await clock.set(Date.parse(at))
   mock.env(on, { USERPROFILE: 'C:/home/me', ...env })
-  mock.store(on)
+  if (plainStore) {
+    const kept = plainStore
+    on('store.get', (_: any, e: any) => ({ value: kept.get(e.key) }))
+    on('store.set', (_: any, e: any) => {
+      kept.set(e.key, JSON.parse(JSON.stringify(e.value)))
+      return { value: undefined }
+    })
+  } else mock.store(on)
   on('session.surfaces', () => ({ value: surfacesNow }))
   on('ui.status', (_: any, e: any) => {
     statusLines.push(JSON.stringify(e))
@@ -1029,6 +1039,59 @@ test('usage windows show in the header, yellow from 80%', async ($, on) => {
     await ui.unmount()
   } finally {
     rateLimitsNow = []
+  }
+})
+
+test('usage readings merge: the later window, then the higher share, wins', () => {
+  const now = Date.parse('2026-11-25T08:05:00.000Z')
+  const hour = 3_600_000
+  const old = { kind: 'five_hour', percent: 60, resetsAt: now + hour, at: now - hour }
+  const fresh = { kind: 'five_hour', percent: 40, resetsAt: now + hour, at: now }
+  // Within one window usage only grows: a chat's older, lower reading never wins.
+  expect(mergeUsage([old], [fresh], now)[0].percent).toBe(60)
+  // A later window is a new one, whatever its share.
+  expect(mergeUsage([old], [{ ...fresh, resetsAt: now + 5 * hour }], now)[0].percent).toBe(40)
+  // A window that has reset is dropped; the week comes after the 5 hours.
+  const week = { kind: 'seven_day', percent: 12, resetsAt: now + 48 * hour, at: now }
+  expect(mergeUsage([week, { ...old, resetsAt: now - 1 }], [], now).map(r => r.kind)).toEqual(['seven_day'])
+  expect(mergeUsage([week], [fresh], now).map(r => r.kind)).toEqual(['five_hour', 'seven_day'])
+  // Junk in the store is skipped.
+  expect(mergeUsage([null, { kind: 3 }, 'x'], [], now)).toEqual([])
+})
+
+test('a chat with no reply yet shows the usage another chat read', async ($, on) => {
+  const now = Date.parse('2026-11-25T08:05:00.000Z')
+  // Another chat's reading, already in the shared store.
+  plainStore = new Map<string, unknown>([
+    [
+      'usage',
+      [
+        { kind: 'five_hour', percent: 37, resetsAt: now + 3_600_000, at: now - 60_000 },
+        { kind: 'seven_day', percent: 9, resetsAt: now + 86_400_000, at: now - 60_000 },
+      ],
+    ],
+  ])
+  try {
+    await world($, on, 50_000)
+    const ui = await $.ui.mount(PANE_AT('desktop'))
+    expect((await ui.find({ type: 'Text', text: /^37% of 5h$/ }))?.text).toBe('37% of 5h')
+    expect((await ui.find({ type: 'Text', text: /^9% of week$/ }))?.text).toBe('9% of week')
+    await ui.unmount()
+  } finally {
+    plainStore = undefined
+  }
+})
+
+test("this chat's own reading is shared for the others", async ($, on) => {
+  plainStore = new Map<string, unknown>()
+  rateLimitsNow = [{ kind: 'five_hour', percentUsed: 42, resetsAt: '2026-11-25T10:00:00.000Z' }]
+  try {
+    await world($, on, 50_000)
+    const shared = plainStore.get('usage') as any[]
+    expect(shared.map(r => [r.kind, r.percent])).toEqual([['five_hour', 42]])
+  } finally {
+    rateLimitsNow = []
+    plainStore = undefined
   }
 })
 

@@ -17,6 +17,8 @@ import {
   statusSummary,
   timeLeft,
   usageName,
+  mergeUsage,
+  sameUsage,
   needsEnglish,
   newTracker,
   projectOf,
@@ -24,7 +26,7 @@ import {
   toolLabel,
   verdictLabel,
 } from './parse'
-import type { Tracker } from './parse'
+import type { Tracker, UsageReading } from './parse'
 import {
   BEACON_FRESH_MS,
   isFresh,
@@ -211,18 +213,37 @@ async function transcriptOf($: Api, claudeDir: string, s: LiveSession, now: numb
   return undefined
 }
 
-/** The account's usage windows as last read (empty off a subscription). */
+/** The account's usage windows as last read by any chat (empty off a subscription). */
 let usageWindows: { kind: string; percent: number }[] = []
+/** Every chat's best usage readings, shared through the store. */
+const USAGE_KEY = 'usage'
+
+/**
+ * The engine knows the usage windows only once this chat has had a reply, so a
+ * chat just opened or restarted has none: chats share their readings, and each
+ * pane shows the latest any chat has seen.
+ */
+async function shareUsage($: Api, rateLimits: readonly { kind: string; percentUsed: number; resetsAt?: string }[], now: number) {
+  const fresh: UsageReading[] = rateLimits.map(r => {
+    const resetsAt = r.resetsAt ? Date.parse(r.resetsAt) : NaN
+    return { kind: r.kind, percent: r.percentUsed, ...(Number.isFinite(resetsAt) ? { resetsAt } : {}), at: now }
+  })
+  const raw = await $.store.get(USAGE_KEY).catch(() => undefined)
+  const stored = Array.isArray(raw) ? raw : []
+  const merged = mergeUsage(stored, fresh, now)
+  if (fresh.length > 0 && !sameUsage(merged, stored)) await $.store.set(USAGE_KEY, merged).catch(() => undefined)
+  usageWindows = merged.map(r => ({ kind: r.kind, percent: r.percent }))
+}
 
 async function refreshSelfLimit($: Api, now: number) {
   if (now - selfLimit.at < LIMIT_REFRESH_MS) {
     const u = await $.session.usage()
     selfLimit = { ...selfLimit, tokens: u.context.tokens }
-    usageWindows = (u.rateLimits ?? []).map(r => ({ kind: r.kind, percent: r.percentUsed }))
+    await shareUsage($, u.rateLimits ?? [], now)
     return
   }
   const u = await $.session.usage({ breakdown: 'summary' }).catch(() => $.session.usage())
-  usageWindows = (u.rateLimits ?? []).map(r => ({ kind: r.kind, percent: r.percentUsed }))
+  await shareUsage($, u.rateLimits ?? [], now)
   const b = u.context.breakdown
   const limit = b ? (b.isAutoCompactEnabled ? b.autoCompactThreshold : undefined) : undefined
   selfLimit = {

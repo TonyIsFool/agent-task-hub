@@ -540,6 +540,51 @@ export function usageName(kind: string): string {
   return kind === 'five_hour' ? '5h' : kind === 'seven_day' ? 'week' : kind === 'spend_limit' ? 'spend' : kind.replace(/_/g, ' ')
 }
 
+/**
+ * One usage window as some chat last read it. The engine reports the windows only
+ * after a chat's own reply, so chats share readings through the store.
+ */
+export type UsageReading = { kind: string; percent: number; resetsAt?: number; at: number }
+
+/** A reading with no reset time is dropped after this long. */
+export const USAGE_TTL_MS = 6 * 3_600_000
+/** Reset times this close apart are the same window. */
+const SAME_WINDOW_MS = 60_000
+const USAGE_ORDER = ['five_hour', 'seven_day']
+
+/** Whether reading `a` is a better guess than `b` at the same window kind. */
+function isNewerReading(a: UsageReading, b: UsageReading): boolean {
+  if (a.resetsAt === undefined || b.resetsAt === undefined) return a.at > b.at
+  if (Math.abs(a.resetsAt - b.resetsAt) > SAME_WINDOW_MS) return a.resetsAt > b.resetsAt
+  // Within one window usage only grows, so an old reading never hides a new one.
+  return a.percent > b.percent || (a.percent === b.percent && a.at > b.at)
+}
+
+/**
+ * The best reading of each window from every chat's: the later window first,
+ * then the higher share. Windows that have reset are dropped.
+ */
+export function mergeUsage(stored: readonly unknown[], fresh: readonly UsageReading[], now: number): UsageReading[] {
+  const best = new Map<string, UsageReading>()
+  for (const r of [...stored, ...fresh] as UsageReading[]) {
+    if (!r || typeof r.kind !== 'string' || !Number.isFinite(r.percent) || !Number.isFinite(r.at)) continue
+    if (r.resetsAt !== undefined ? !(r.resetsAt > now) : now - r.at > USAGE_TTL_MS) continue
+    const old = best.get(r.kind)
+    if (!old || isNewerReading(r, old)) best.set(r.kind, r)
+  }
+  const rank = (k: string) => (USAGE_ORDER.indexOf(k) + USAGE_ORDER.length + 1) % (USAGE_ORDER.length + 1)
+  return [...best.values()].sort((a, b) => rank(a.kind) - rank(b.kind) || a.kind.localeCompare(b.kind))
+}
+
+/** Whether two sets of readings say the same (times within a few minutes count as one). */
+export function sameUsage(a: readonly UsageReading[], b: readonly unknown[]): boolean {
+  if (a.length !== b.length) return false
+  return a.every((x, i) => {
+    const y = b[i] as UsageReading
+    return !!y && x.kind === y.kind && x.percent === y.percent && x.resetsAt === y.resetsAt && Math.abs(x.at - y.at) < 10 * 60_000
+  })
+}
+
 /** The status line's words: "1 waiting · 2 working", or undefined when nothing is on. */
 export function statusSummary(views: readonly { isSelf: boolean; status: string; needs?: string }[]): string | undefined {
   const others = views.filter(v => !v.isSelf)

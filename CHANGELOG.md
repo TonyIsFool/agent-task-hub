@@ -2,6 +2,12 @@
 
 All notable changes to the public releases of Agent Task Hub.
 
+## 0.2.4 (2026-12-18)
+
+- The account's usage windows no longer come and go: a chat learns them only after its
+  first reply, so chats now share the latest reading and every pane shows it. A window
+  that has reset is not shown until a chat reads the new one.
+
 ## 0.2.3 (2026-11-29)
 
 - The website confirms its ownership to Google Search Console, so it can be found in search.

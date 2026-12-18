@@ -4,9 +4,9 @@
 <p>A dashboard for your Claude Code sessions: what each chat is doing, how far along it is, how much context it has left before compaction, and which one is waiting on you.</p>
 <p>
   <img src="https://img.shields.io/badge/Claude_Code-mod-D97757?style=flat-square" alt="Claude Code mod">
-  <img src="https://img.shields.io/badge/version-0.2.3-167D68?style=flat-square" alt="Version 0.2.3">
+  <img src="https://img.shields.io/badge/version-0.2.4-167D68?style=flat-square" alt="Version 0.2.4">
   <img src="https://img.shields.io/badge/reads-local_files_only-167D68?style=flat-square" alt="Reads local files only">
-  <a href="#validation"><img src="https://img.shields.io/badge/tests-57%2F57_passing-167D68?style=flat-square" alt="57 of 57 automatic tests passing"></a>
+  <a href="#validation"><img src="https://img.shields.io/badge/tests-60%2F60_passing-167D68?style=flat-square" alt="60 of 60 automatic tests passing"></a>
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-PolyForm_Strict_1.0.0-555555?style=flat-square" alt="PolyForm Strict 1.0.0 license"></a>
 </p>
 <p><a href="#install"><img src="https://img.shields.io/badge/Install-Claude_Code_mod-0969DA?style=for-the-badge" alt="Install the Claude Code mod"></a></p>
@@ -77,7 +77,7 @@ and wants to see them.
 **One block per chat. Labels on the left, values on the right. Colour only when it matters.**
 
 Drag the pane narrow and it keeps up: below 48 columns the labels go and each chat takes
-two lines (`agent-folder-lock  Step 5/6  23%`), below 28 one line (name and context).
+two lines (`api  Step 5/6  23%`), below 28 one line (name and context).
 
 Under the project name, the account's usage windows (`Usage 42% of 5h 12% of week`,
 yellow from 80%), when the account has them. The status line sums up the other chats
@@ -218,7 +218,7 @@ Everything the mod does outside drawing the pane, in one place:
 | Reads | `~/.claude/sessions/*.json` and the chats' transcripts under `~/.claude/projects/` | Which chats are live, their plans, context, questions and edits |
 | Reads | `~/.claude/agent-task-hub/*.json` | The other chats' status files |
 | Writes | `~/.claude/agent-task-hub/<session id>.json`, about 200 bytes | This chat's own status, for the other panes |
-| Writes | The plugin's own store | English titles, `/task-hub auto` and `quiet` settings, when old status files were last cleaned |
+| Writes | The plugin's own store | English titles, the latest account usage reading (percent and reset time), `/task-hub auto` and `quiet` settings, when old status files were last cleaned |
 | Runs | `tasklist /FO CSV /NH` (Windows) or `ps -A -o pid=` | Once a minute at most, only for chats without a fresh status file: is the process still alive |
 | Runs | `cmd /c del /q <id>.json` (Windows) or `rm -f <id>.json`, inside `~/.claude/agent-task-hub/` | Once a day: delete status files not written for a week |
 | Sends | Non-English plan step titles to Claude Haiku, through Claude Code's own model call | A short English title for the pane, cached |
@@ -228,7 +228,7 @@ Nothing is sent anywhere else: no network requests, no analytics, no credentials
 
 ## Validation
 
-**57 automatic tests, run against Claude Code's own engine.** `claude plugin test .` loads
+**60 automatic tests, run against Claude Code's own engine.** `claude plugin test .` loads
 the mod with a fake config folder (live chat records, transcripts, status files, a
 process list) and checks what the pane draws:
 
@@ -241,7 +241,7 @@ process list) and checks what the pane draws:
 | Cost | Status files of stopped chats skipped unread; this chat's file rewritten only on a change or every 30 s; a failing refresh not retried on every redraw; a run with no window reads only its own chat |
 | Commands | `/task-hub auto off` keeps new chats from opening the pane, `auto on` brings it back |
 
-Current result: **57 / 57 passing**. `claude plugin validate .` passes as well. Scheduled
+Current result: **60 / 60 passing**. `claude plugin validate .` passes as well. Scheduled
 work, permission requests, status files and the near-compaction note were also checked
 in real Claude Code runs.
 
@@ -325,7 +325,8 @@ English titles for plan steps written in another language, made by your own Clau
 <summary>Does it change my project?</summary>
 
 No. It writes only its own status files under `~/.claude/agent-task-hub/`, outside your
-project, and the English titles in the plugin's store. Status files of chats gone for a
+project, and its few settings, English titles and latest usage reading in the plugin's
+store. Status files of chats gone for a
 week are deleted; nothing else is.
 
 </details>
