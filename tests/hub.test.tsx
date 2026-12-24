@@ -27,7 +27,7 @@ import {
 const ZH_NAME = '\u7259\u9f7f\u6a21\u578b'
 const ZH_STEP = '\u8bfb\u53d6\u53c2\u8003\u56fe'
 const ZH_WORD = '\u773c\u775b'
-import { describeCron, nextCronMs, parseBeacon, parsePidList, pickAnnouncer, scheduleLine, staleBeaconFiles } from '../hooks/beacon'
+import { describeCron, formatWhen, nextCronMs, parseBeacon, parsePidList, pickAnnouncer, resetLine, scheduleLine, staleBeaconFiles } from '../hooks/beacon'
 
 // ---------- Pure logic ----------
 
@@ -1112,6 +1112,34 @@ test('a narrow pane drops the labels and puts each chat on two lines', async ($,
   // What needs a look still shows, on a line of its own.
   expect(await ui.find({ type: 'Text', text: /^Bash is waiting for Allow$/ })).not.toBe(undefined)
   await ui.unmount()
+})
+
+test('each usage window says when it resets, except in a very narrow pane', async ($, on) => {
+  const now = Date.parse('2026-11-25T08:05:00.000Z')
+  const soon = Date.parse('2026-11-25T10:00:00.000Z')
+  const later = Date.parse('2026-11-28T10:00:00.000Z')
+  // A second short of the hour still reads as the hour.
+  expect(resetLine(soon - 1_000, now)).toBe(`resets ${formatWhen(soon, now)}`)
+  rateLimitsNow = [
+    { kind: 'five_hour', percentUsed: 42, resetsAt: '2026-11-25T10:00:00.000Z' },
+    { kind: 'seven_day', percentUsed: 12, resetsAt: '2026-11-28T10:00:00.000Z' },
+  ]
+  try {
+    await world($, on, 50_000)
+    const resets = async (columns: number) => {
+      const ui = await $.ui.mount(PANE_WIDE(columns))
+      const found = (await ui.findAll({ type: 'Text', text: /^. resets / })).map((t: any) => t.text)
+      expect(await ui.find({ type: 'Text', text: /^42% of 5h$/ })).not.toBe(undefined)
+      await ui.unmount()
+      return found
+    }
+    const both = [`\u00b7 resets ${formatWhen(soon, now)}`, `\u00b7 resets ${formatWhen(later, now)}`]
+    expect(await resets(80)).toEqual(both)
+    expect(await resets(36)).toEqual(both)
+    expect(await resets(22)).toEqual([])
+  } finally {
+    rateLimitsNow = []
+  }
 })
 
 test('a very narrow pane gives each chat one line: name and context', async ($, on) => {

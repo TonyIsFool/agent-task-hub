@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="560" height="760" viewBox="0 0 560 760" font-family="'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="778" viewBox="0 0 560 778" font-family="'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif">
   <title>Agent Task Hub pane (illustration with made-up chats)</title>
   <defs>
-    <clipPath id="frame"><rect width="560" height="760" rx="12"/></clipPath>
+    <clipPath id="frame"><rect width="560" height="778" rx="12"/></clipPath>
   </defs>
   <g clip-path="url(#frame)">
-    <rect width="560" height="760" fill="#1b1b1b"/>
+    <rect width="560" height="778" fill="#1b1b1b"/>
     <!-- Pane title bar -->
     <rect width="560" height="44" fill="#222222"/>
     <text x="20" y="28" font-size="15" fill="#d9d9d9">Agent Task Hub</text>
@@ -15,7 +15,9 @@
     <!-- Project header -->
     <text x="24" y="84" font-size="20" font-weight="600" fill="#f2f2f2">my-app</text>
     <text x="24" y="106" font-size="13" fill="#9b9b9b">4 chats · 2 working · 1 waiting · 1 scheduled</text>
-    <text x="24" y="124" font-size="12" fill="#9b9b9b">Usage <tspan fill="#d0d0d0">38% of 5h</tspan>  <tspan fill="#d0d0d0">21% of week</tspan></text>
+    <text x="24" y="124" font-size="12" fill="#9b9b9b">Usage <tspan x="66" fill="#d0d0d0">38% of 5h</tspan> · resets 14:00<tspan x="66" dy="18" fill="#d0d0d0">21% of week</tspan> · resets Mon 09:00</text>
+
+    <g transform="translate(0 18)">
 
     <!-- File conflict -->
     <text x="24" y="142" font-size="13" fill="#ef6b6b">▲</text>
@@ -53,9 +55,10 @@
     <text x="150" y="468" font-size="13" fill="#e6e6e6">Render 48 frames · 14m</text>
 
     <!-- Chat 3: this chat, plan done -->
-    <circle cx="29" cy="511" r="5" fill="#4c8dff"/>
+    <rect x="12.5" y="488.5" width="535" height="116" rx="8" fill="none" stroke="#a77bff"/>
+    <circle cx="29" cy="511" r="5" fill="#a77bff"/>
     <text x="44" y="516" font-size="15" font-weight="600" fill="#f2f2f2">Landing page copy</text>
-    <text x="536" y="516" font-size="13" font-weight="600" fill="#4c8dff" text-anchor="end">This chat</text>
+    <text x="536" y="516" font-size="13" font-weight="600" fill="#a77bff" text-anchor="end">This chat</text>
     <text x="44" y="544" font-size="13" fill="#8c8c8c">Project</text>
     <text x="150" y="544" font-size="13" font-weight="600" fill="#e6e6e6">web</text>
     <text x="44" y="567" font-size="13" fill="#8c8c8c">Plan</text>
@@ -74,5 +77,6 @@
 
     <!-- Folded idle chats -->
     <text x="24" y="734" font-size="13" fill="#8c8c8c">Show 2 earlier chats</text>
+    </g>
   </g>
 </svg>

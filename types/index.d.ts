@@ -49,7 +49,7 @@ export type Hub = {
   conflicts: ConflictView[]
   note?: string
   /** The account's usage windows (5 hours, a week), as this chat's engine reports them. */
-  usage?: { kind: string; percent: number }[]
+  usage?: { kind: string; percent: number; resetsAt?: number }[]
 }
 
 declare module 'claude-code' {

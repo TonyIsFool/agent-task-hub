@@ -33,6 +33,7 @@ import {
   parseBeacon,
   parsePidList,
   pickAnnouncer,
+  resetLine,
   scheduleLine,
   staleBeaconFiles,
 } from './beacon'
@@ -214,7 +215,7 @@ async function transcriptOf($: Api, claudeDir: string, s: LiveSession, now: numb
 }
 
 /** The account's usage windows as last read by any chat (empty off a subscription). */
-let usageWindows: { kind: string; percent: number }[] = []
+let usageWindows: { kind: string; percent: number; resetsAt?: number }[] = []
 /** Every chat's best usage readings, shared through the store. */
 const USAGE_KEY = 'usage'
 
@@ -232,7 +233,7 @@ async function shareUsage($: Api, rateLimits: readonly { kind: string; percentUs
   const stored = Array.isArray(raw) ? raw : []
   const merged = mergeUsage(stored, fresh, now)
   if (fresh.length > 0 && !sameUsage(merged, stored)) await $.store.set(USAGE_KEY, merged).catch(() => undefined)
-  usageWindows = merged.map(r => ({ kind: r.kind, percent: r.percent }))
+  usageWindows = merged.map(r => ({ kind: r.kind, percent: r.percent, ...(r.resetsAt !== undefined ? { resetsAt: r.resetsAt } : {}) }))
 }
 
 async function refreshSelfLimit($: Api, now: number) {
@@ -1345,14 +1346,26 @@ export const register: Register = on => {
           </Text>
           {(state.usage ?? []).length > 0 && (
             <Box flexDirection="row" gap={1}>
-              <Text size="caption" dimColor>
-                Usage
-              </Text>
-              {(state.usage ?? []).map(u => (
-                <Text key={u.kind} size="caption" tabular {...(fullColor(u.percent / 100) ? { color: fullColor(u.percent / 100) } : { dimColor: true })}>
-                  {`${Math.round(u.percent)}% of ${usageName(u.kind)}`}
+              {layout === 'wide' && (
+                <Text size="caption" dimColor>
+                  Usage
                 </Text>
-              ))}
+              )}
+              {/* A line per window, so each reset time sits beside its own share. */}
+              <Box flexDirection="column">
+                {(state.usage ?? []).map(u => (
+                  <Box key={`u-${u.kind}`} flexDirection="row" gap={1}>
+                    <Text size="caption" tabular {...(fullColor(u.percent / 100) ? { color: fullColor(u.percent / 100) } : { dimColor: true })}>
+                      {`${Math.round(u.percent)}% of ${usageName(u.kind)}`}
+                    </Text>
+                    {u.resetsAt !== undefined && layout !== 'tiny' && (
+                      <Text size="caption" dimColor tabular wrap="truncate-end">
+                        {`· ${resetLine(u.resetsAt, state.updatedAt)}`}
+                      </Text>
+                    )}
+                  </Box>
+                ))}
+              </Box>
             </Box>
           )}
           {state.note && (

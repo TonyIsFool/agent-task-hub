@@ -139,6 +139,11 @@ export function formatWhen(ms: number, now: number): string {
   return `${month} ${d.getDate()} ${time}`
 }
 
+/** When a usage window resets: "resets 14:05", to the nearest minute. */
+export function resetLine(resetsAt: number, now: number): string {
+  return `resets ${formatWhen(Math.round(resetsAt / 60_000) * 60_000, now)}`
+}
+
 /** A cron schedule in plain words: "Every 10 min", "Daily 09:00", or the expression. */
 export function describeCron(expr: string, recurring: boolean): string {
   if (!recurring) return 'Once'

@@ -2,6 +2,11 @@
 
 All notable changes to the public releases of Agent Task Hub.
 
+## 0.2.5 (2026-12-24)
+
+- The pane says when the 5-hour and weekly usage windows reset
+  (`42% of 5h · resets 14:00`), in your local time.
+
 ## 0.2.4 (2026-12-18)
 
 - The account's usage windows no longer come and go: a chat learns them only after its
