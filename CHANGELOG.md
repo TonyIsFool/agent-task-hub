@@ -2,6 +2,11 @@
 
 All notable changes to the public releases of Agent Task Hub.
 
+## 0.2.6 (2026-12-25)
+
+- Fixed: when a usage window was reset ahead of its time, the pane kept the old, higher
+  share. It now shows the reading from whichever chat got a reply last.
+
 ## 0.2.5 (2026-12-24)
 
 - The pane says when the 5-hour and weekly usage windows reset

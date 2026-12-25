@@ -45,6 +45,8 @@ export type Tracker = {
   reads: Record<string, number>
   title?: string
   lastEventMs?: number
+  /** When the model last answered in this chat. */
+  lastReplyMs?: number
 }
 
 export const newTracker = (ownId?: string): Tracker => ({
@@ -156,6 +158,9 @@ export function ingest(t: Tracker, d: Json): void {
   const content = msg.content
 
   if (d.type === 'assistant') {
+    // Not the app's own rows (an error, a notice), nor a parent's that a fork copied.
+    const isOwnReply = !t.ownId || typeof d.sessionId !== 'string' || d.sessionId === t.ownId
+    if (isOwnReply && msg.model !== '<synthetic>' && t.lastEventMs !== undefined) t.lastReplyMs = t.lastEventMs
     const u = msg.usage
     if (u && typeof u === 'object') {
       t.context =
@@ -542,27 +547,20 @@ export function usageName(kind: string): string {
 
 /**
  * One usage window as some chat last read it. The engine reports the windows only
- * after a chat's own reply, so chats share readings through the store.
+ * after a chat's own reply, so chats share readings through the store. `at` is when
+ * that reply came, not when the reading was looked at: an idle chat's engine keeps
+ * giving its old one.
  */
 export type UsageReading = { kind: string; percent: number; resetsAt?: number; at: number }
 
 /** A reading with no reset time is dropped after this long. */
 export const USAGE_TTL_MS = 6 * 3_600_000
-/** Reset times this close apart are the same window. */
-const SAME_WINDOW_MS = 60_000
 const USAGE_ORDER = ['five_hour', 'seven_day']
 
-/** Whether reading `a` is a better guess than `b` at the same window kind. */
-function isNewerReading(a: UsageReading, b: UsageReading): boolean {
-  if (a.resetsAt === undefined || b.resetsAt === undefined) return a.at > b.at
-  if (Math.abs(a.resetsAt - b.resetsAt) > SAME_WINDOW_MS) return a.resetsAt > b.resetsAt
-  // Within one window usage only grows, so an old reading never hides a new one.
-  return a.percent > b.percent || (a.percent === b.percent && a.at > b.at)
-}
-
 /**
- * The best reading of each window from every chat's: the later window first,
- * then the higher share. Windows that have reset are dropped.
+ * The latest reading of each window from every chat's. The share alone cannot say
+ * which is newer: usage also drops, when a window is reset ahead of its time.
+ * Windows that have run out are dropped.
  */
 export function mergeUsage(stored: readonly unknown[], fresh: readonly UsageReading[], now: number): UsageReading[] {
   const best = new Map<string, UsageReading>()
@@ -570,7 +568,7 @@ export function mergeUsage(stored: readonly unknown[], fresh: readonly UsageRead
     if (!r || typeof r.kind !== 'string' || !Number.isFinite(r.percent) || !Number.isFinite(r.at)) continue
     if (r.resetsAt !== undefined ? !(r.resetsAt > now) : now - r.at > USAGE_TTL_MS) continue
     const old = best.get(r.kind)
-    if (!old || isNewerReading(r, old)) best.set(r.kind, r)
+    if (!old || r.at >= old.at) best.set(r.kind, r)
   }
   const rank = (k: string) => (USAGE_ORDER.indexOf(k) + USAGE_ORDER.length + 1) % (USAGE_ORDER.length + 1)
   return [...best.values()].sort((a, b) => rank(a.kind) - rank(b.kind) || a.kind.localeCompare(b.kind))

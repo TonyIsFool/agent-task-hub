@@ -1042,15 +1042,15 @@ test('usage windows show in the header, yellow from 80%', async ($, on) => {
   }
 })
 
-test('usage readings merge: the later window, then the higher share, wins', () => {
+test('usage readings merge: the latest reply wins, up or down', () => {
   const now = Date.parse('2026-11-25T08:05:00.000Z')
   const hour = 3_600_000
   const old = { kind: 'five_hour', percent: 60, resetsAt: now + hour, at: now - hour }
-  const fresh = { kind: 'five_hour', percent: 40, resetsAt: now + hour, at: now }
-  // Within one window usage only grows: a chat's older, lower reading never wins.
-  expect(mergeUsage([old], [fresh], now)[0].percent).toBe(60)
-  // A later window is a new one, whatever its share.
-  expect(mergeUsage([old], [{ ...fresh, resetsAt: now + 5 * hour }], now)[0].percent).toBe(40)
+  const fresh = { kind: 'five_hour', percent: 4, resetsAt: now + hour, at: now }
+  // A window reset ahead of its time drops to a lower share, its end unchanged.
+  expect(mergeUsage([old], [fresh], now)[0].percent).toBe(4)
+  // A chat idle since before never brings its old share back.
+  expect(mergeUsage([fresh], [old], now)[0].percent).toBe(4)
   // A window that has reset is dropped; the week comes after the 5 hours.
   const week = { kind: 'seven_day', percent: 12, resetsAt: now + 48 * hour, at: now }
   expect(mergeUsage([week, { ...old, resetsAt: now - 1 }], [], now).map(r => r.kind)).toEqual(['seven_day'])
@@ -1064,7 +1064,7 @@ test('a chat with no reply yet shows the usage another chat read', async ($, on)
   // Another chat's reading, already in the shared store.
   plainStore = new Map<string, unknown>([
     [
-      'usage',
+      'usage-2',
       [
         { kind: 'five_hour', percent: 37, resetsAt: now + 3_600_000, at: now - 60_000 },
         { kind: 'seven_day', percent: 9, resetsAt: now + 86_400_000, at: now - 60_000 },
@@ -1087,12 +1087,56 @@ test("this chat's own reading is shared for the others", async ($, on) => {
   rateLimitsNow = [{ kind: 'five_hour', percentUsed: 42, resetsAt: '2026-11-25T10:00:00.000Z' }]
   try {
     await world($, on, 50_000)
-    const shared = plainStore.get('usage') as any[]
+    const shared = plainStore.get('usage-2') as any[]
     expect(shared.map(r => [r.kind, r.percent])).toEqual([['five_hour', 42]])
   } finally {
     rateLimitsNow = []
     plainStore = undefined
   }
+})
+
+/** This chat's engine says `own`% of the week; another chat read `other`% at `at`, same window. */
+async function weekShown($: any, on: any, own: number, other: number, at: string, isFiveHourEnding = false): Promise<string | undefined> {
+  const resetsAt = '2026-11-28T10:00:00.000Z'
+  plainStore = new Map<string, unknown>([
+    ['usage-2', [{ kind: 'seven_day', percent: other, resetsAt: Date.parse(resetsAt), at: Date.parse(at) }]],
+  ])
+  const week = { kind: 'seven_day', percentUsed: own, resetsAt }
+  rateLimitsNow = isFiveHourEnding ? [{ kind: 'five_hour', percentUsed: 50, resetsAt: '2026-11-25T08:05:03.000Z' }, week] : [week]
+  const path = `${CLAUDE}/projects/C--home-me-Github/${SELF}.jsonl`
+  const original = files[path]
+  // This chat's last reply, then rows that are not replies.
+  files[path] +=
+    assistant(50_000, [], '2026-11-25T08:02:00.000Z') +
+    line({ type: 'user', timestamp: '2026-11-25T08:04:30.000Z', message: { content: '/reload-plugins' } }) +
+    line({ type: 'assistant', timestamp: '2026-11-25T08:04:40.000Z', message: { model: '<synthetic>', content: [] } })
+  try {
+    const { clock } = await world($, on, 50_000)
+    if (isFiveHourEnding) {
+      rateLimitsNow = [week]
+      await clock.advance(12_000)
+    }
+    const ui = await $.ui.mount(PANE_AT('desktop'))
+    const text = (await ui.find({ type: 'Text', text: /of week$/ }))?.text
+    await ui.unmount()
+    return text
+  } finally {
+    files[path] = original
+    rateLimitsNow = []
+    plainStore = undefined
+  }
+}
+
+test('a week reset ahead of its time shows the new, lower share', async ($, on) => {
+  expect(await weekShown($, on, 7, 85, '2026-11-25T08:00:00.000Z')).toBe('7% of week')
+})
+
+test('an idle chat reloaded does not bring back its old share', async ($, on) => {
+  expect(await weekShown($, on, 85, 7, '2026-11-25T08:04:00.000Z')).toBe('7% of week')
+})
+
+test('the 5 hours running out does not make an idle chat\'s week look new', async ($, on) => {
+  expect(await weekShown($, on, 85, 7, '2026-11-25T08:04:00.000Z', true)).toBe('7% of week')
 })
 
 // ---------- Narrow panes ----------

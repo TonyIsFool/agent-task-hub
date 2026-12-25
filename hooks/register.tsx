@@ -216,18 +216,38 @@ async function transcriptOf($: Api, claudeDir: string, s: LiveSession, now: numb
 
 /** The account's usage windows as last read by any chat (empty off a subscription). */
 let usageWindows: { kind: string; percent: number; resetsAt?: number }[] = []
-/** Every chat's best usage readings, shared through the store. */
-const USAGE_KEY = 'usage'
+/**
+ * The latest usage readings from any chat, shared through the store. (0.2.4 and 0.2.5
+ * wrote `usage`, dated by when it was looked at, so that one is left unread.)
+ */
+const USAGE_KEY = 'usage-2'
+
+type RateLimit = { kind: string; percentUsed: number; resetsAt?: string }
+/** What this chat's engine reports, and when the reply that brought each window came. */
+let ownLimits: readonly RateLimit[] = []
+let ownSeen: Map<string, { value: string; at: number }> | undefined
 
 /**
  * The engine knows the usage windows only once this chat has had a reply, so a
  * chat just opened or restarted has none: chats share their readings, and each
  * pane shows the latest any chat has seen.
  */
-async function shareUsage($: Api, rateLimits: readonly { kind: string; percentUsed: number; resetsAt?: string }[], now: number) {
-  const fresh: UsageReading[] = rateLimits.map(r => {
+async function shareUsage($: Api, lastReplyMs: number | undefined, now: number) {
+  // The first look after a reload may be at an old reading: the last reply dates it.
+  // A change since the last look is news of this moment (a subagent's reply, say).
+  // Each window has its own date: one running out says nothing new of the others.
+  const before = ownSeen
+  ownSeen = new Map(
+    ownLimits.map(r => {
+      const value = `${r.percentUsed} ${r.resetsAt ?? ''}`
+      const old = before?.get(r.kind)
+      const at = before && old?.value !== value ? now : Math.min(now, Math.max(old?.at ?? 0, lastReplyMs ?? (old ? 0 : now)))
+      return [r.kind, { value, at }]
+    }),
+  )
+  const fresh: UsageReading[] = ownLimits.map(r => {
     const resetsAt = r.resetsAt ? Date.parse(r.resetsAt) : NaN
-    return { kind: r.kind, percent: r.percentUsed, ...(Number.isFinite(resetsAt) ? { resetsAt } : {}), at: now }
+    return { kind: r.kind, percent: r.percentUsed, ...(Number.isFinite(resetsAt) ? { resetsAt } : {}), at: ownSeen?.get(r.kind)?.at ?? now }
   })
   const raw = await $.store.get(USAGE_KEY).catch(() => undefined)
   const stored = Array.isArray(raw) ? raw : []
@@ -240,11 +260,11 @@ async function refreshSelfLimit($: Api, now: number) {
   if (now - selfLimit.at < LIMIT_REFRESH_MS) {
     const u = await $.session.usage()
     selfLimit = { ...selfLimit, tokens: u.context.tokens }
-    await shareUsage($, u.rateLimits ?? [], now)
+    ownLimits = u.rateLimits ?? []
     return
   }
   const u = await $.session.usage({ breakdown: 'summary' }).catch(() => $.session.usage())
-  await shareUsage($, u.rateLimits ?? [], now)
+  ownLimits = u.rateLimits ?? []
   const b = u.context.breakdown
   const limit = b ? (b.isAutoCompactEnabled ? b.autoCompactThreshold : undefined) : undefined
   selfLimit = {
@@ -661,6 +681,7 @@ async function tick($: Api, force = false) {
       }),
     )
     selfModel = entries.get(selfId)?.t.model
+    await shareUsage($, entries.get(selfId)?.t.lastReplyMs, now)
     // A long-open pane would otherwise keep every chat it ever saw in memory. Only a
     // refresh that saw every chat can tell which are gone.
     if (hasWindow) {

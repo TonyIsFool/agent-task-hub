@@ -4,9 +4,9 @@
 <p>A dashboard for your Claude Code sessions: what each chat is doing, how far along it is, how much context it has left before compaction, and which one is waiting on you.</p>
 <p>
   <img src="https://img.shields.io/badge/Claude_Code-mod-D97757?style=flat-square" alt="Claude Code mod">
-  <img src="https://img.shields.io/badge/version-0.2.5-167D68?style=flat-square" alt="Version 0.2.5">
+  <img src="https://img.shields.io/badge/version-0.2.6-167D68?style=flat-square" alt="Version 0.2.6">
   <img src="https://img.shields.io/badge/reads-local_files_only-167D68?style=flat-square" alt="Reads local files only">
-  <a href="#validation"><img src="https://img.shields.io/badge/tests-61%2F61_passing-167D68?style=flat-square" alt="61 of 61 automatic tests passing"></a>
+  <a href="#validation"><img src="https://img.shields.io/badge/tests-64%2F64_passing-167D68?style=flat-square" alt="64 of 64 automatic tests passing"></a>
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-PolyForm_Strict_1.0.0-555555?style=flat-square" alt="PolyForm Strict 1.0.0 license"></a>
 </p>
 <p><a href="#install"><img src="https://img.shields.io/badge/Install-Claude_Code_mod-0969DA?style=for-the-badge" alt="Install the Claude Code mod"></a></p>
@@ -229,7 +229,7 @@ Nothing is sent anywhere else: no network requests, no analytics, no credentials
 
 ## Validation
 
-**61 automatic tests, run against Claude Code's own engine.** `claude plugin test .` loads
+**64 automatic tests, run against Claude Code's own engine.** `claude plugin test .` loads
 the mod with a fake config folder (live chat records, transcripts, status files, a
 process list) and checks what the pane draws:
 
@@ -242,7 +242,7 @@ process list) and checks what the pane draws:
 | Cost | Status files of stopped chats skipped unread; this chat's file rewritten only on a change or every 30 s; a failing refresh not retried on every redraw; a run with no window reads only its own chat |
 | Commands | `/task-hub auto off` keeps new chats from opening the pane, `auto on` brings it back |
 
-Current result: **61 / 61 passing**. `claude plugin validate .` passes as well. Scheduled
+Current result: **64 / 64 passing**. `claude plugin validate .` passes as well. Scheduled
 work, permission requests, status files and the near-compaction note were also checked
 in real Claude Code runs.
 
